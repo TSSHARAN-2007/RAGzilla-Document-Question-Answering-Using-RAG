@@ -1,3 +1,4 @@
+
 # RAGzilla
 
 RAGzilla is a small Vercel-ready document-questioning app based on the three-stage notebook workflow: extract PDF text with page numbers, retrieve relevant chunks with the same `all-MiniLM-L6-v2` embedding model, then answer with Gemini and clickable citations.
@@ -58,3 +59,6 @@ If Hugging Face returns an error, check that `.env.local` is in the same folder 
 5. Keep guest work temporary while signed-in users get account-scoped document and chat memory.
 
 These are implementation features for this project, not a verified feature-by-feature comparison with another product.
+
+# RAGzilla-Document-Question-Answering-Using-RAG
+
