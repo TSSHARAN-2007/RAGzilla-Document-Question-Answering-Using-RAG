@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, Mic, MicOff, PanelLeftClose, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, Mic, MicOff, PanelLeftClose, Plus, Search, Send, ShieldCheck, Sparkles, Trash2, Upload, X } from "lucide-react";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { supabase, supabaseReady } from "./lib/supabase";
 import WorkflowDialog from "./WorkflowDialog";
@@ -41,11 +41,13 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [workflow, setWorkflow] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [chatSearch, setChatSearch] = useState("");
   const [listening, setListening] = useState(false);
   const fileInput = useRef(null);
   const recognitionRef = useRef(null);
   const endRef = useRef(null);
   const signedIn = Boolean(session?.user?.id);
+  const visibleChats = history.filter(chat => (chat.title || "Research chat").toLowerCase().includes(chatSearch.trim().toLowerCase()));
 
   useEffect(() => () => recognitionRef.current?.stop(), []);
 
@@ -273,15 +275,16 @@ export default function App() {
     <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
       <div className="brand-row"><div className="brand-mark"><img className="claw-mark-image" src="/claw-mark.png" alt=""/></div><span>RAGzilla</span><button className="icon-btn collapse-btn" title="Close menu" onClick={() => setMobileNav(false)}><PanelLeftClose size={17}/></button></div>
       <button className="new-chat" onClick={newChat}><Plus size={17}/> New research chat <span>⌘ K</span></button>
-      <div className="side-label">WORKSPACE <button className="tiny-icon" title="Workspace options"><Settings2 size={14}/></button></div>
+      <div className="side-label">WORKSPACE</div>
       <div className="workspace-card"><div className="workspace-avatar">R</div><div><b>My workspace</b><small>{signedIn ? "Synced to your account" : "Guest · this session only"}</small></div><ChevronDown size={15}/></div>
       <div className="side-label source-label">YOUR SOURCES <button className="tiny-icon" title="Add PDF" onClick={() => fileInput.current?.click()}><Plus size={15}/></button></div>
       <div className="source-list">
         {docs.length === 0 && <div className="empty-sources"><Files size={22}/><p>Your sources will show up here.</p><button onClick={() => fileInput.current?.click()}>Add a PDF</button></div>}
         {docs.map(doc => <div key={doc.id} className={`source-item ${selected.includes(doc.id) ? "source-selected" : ""}`}><button className="source-toggle" onClick={() => toggleDoc(doc.id)} title="Toggle source for this chat"><span className="pdf-icon"><FileText size={15}/></span><span className="source-name">{doc.title}<small>{doc.pageCount} pages</small></span>{selected.includes(doc.id) && <Check size={14} className="source-check"/>}</button><button className="source-delete" onClick={() => void deleteDoc(doc)} title={`Remove ${doc.title}`} aria-label={`Remove ${doc.title}`}><Trash2 size={14}/></button></div>)}
       </div>
-      <div className="side-label recent-label">RECENT CHATS <Search size={14}/></div>
-      {signedIn && history.length > 0 ? history.map(chat => <button key={chat.id} className={`recent-chat ${conversationId === chat.id ? "recent-active" : ""}`} onClick={() => setConversationId(chat.id)}><MessageSquareText size={15}/><span>{chat.title || "Research chat"}</span></button>) : messages.length > 0 ? <button className="recent-chat" onClick={() => setConversationId(conversationId)}><MessageSquareText size={15}/><span>{messages.find(m => m.role === "user")?.content.slice(0, 30) || "Research chat"}</span></button> : <div className="no-recents">{signedIn ? "Saved conversations will appear here." : "Sign in to keep your chat history."}</div>}
+      <div className="side-label recent-label">RECENT CHATS {signedIn && history.length > 0 && <button className="tiny-icon search-toggle" title={chatSearch ? "Close chat search" : "Search chats"} aria-label={chatSearch ? "Close chat search" : "Search chats"} onClick={() => { setChatSearch(value => value ? "" : " "); }}><Search size={14}/></button>}</div>
+      {chatSearch && <input className="chat-search" type="search" value={chatSearch.trimStart()} onChange={event => setChatSearch(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setChatSearch(""); }} placeholder="Search your chats…" aria-label="Search recent chats"/>}
+      {signedIn && history.length > 0 ? visibleChats.length ? visibleChats.map(chat => <button key={chat.id} className={`recent-chat ${conversationId === chat.id ? "recent-active" : ""}`} onClick={() => setConversationId(chat.id)}><MessageSquareText size={15}/><span>{chat.title || "Research chat"}</span></button>) : <div className="no-recents">No chats match “{chatSearch.trim()}”.</div> : messages.length > 0 ? <button className="recent-chat" onClick={() => setConversationId(conversationId)}><MessageSquareText size={15}/><span>{messages.find(m => m.role === "user")?.content.slice(0, 30) || "Research chat"}</span></button> : <div className="no-recents">{signedIn ? "Saved conversations will appear here." : "Sign in to keep your chat history."}</div>}
       <div className="sidebar-bottom">
         <div className="privacy-note"><ShieldCheck size={15}/><span>{signedIn ? "Private to your account" : "Guest chats are not saved"}</span></div>
         {signedIn ? <button className="profile-row" onClick={() => supabase?.auth.signOut()}><div className="profile-avatar">{(session.user.email || "U").slice(0,1).toUpperCase()}</div><span><b>{session.user.email}</b><small>Signed in · click to sign out</small></span><LogOut size={15}/></button> : <button className="profile-row" onClick={() => { setAuthOpen(true); setAuthNotice(""); }}><div className="profile-avatar guest"><LogIn size={15}/></div><span><b>Sign in to save</b><small>Keep your sources and history</small></span><ArrowRight size={15}/></button>}
