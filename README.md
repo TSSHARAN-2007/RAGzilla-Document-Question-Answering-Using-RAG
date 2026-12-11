@@ -30,7 +30,7 @@ RAGzilla is a small Vercel-ready document-questioning app based on the three-sta
    This starts the Vite site and a local Express API together. Open the `Local` URL Vite prints (usually `http://localhost:5173`). No Vercel CLI or deployment is needed for local use.
 
 4. In Supabase, open **SQL Editor**, paste and run [`supabase/migrations/001_ragzilla.sql`](supabase/migrations/001_ragzilla.sql). It creates the RAGzilla tables, vector-search function, per-user RLS policies, and the signed-in-only `analysis_runs` table. The migration has not been applied for you.
-5. In Supabase Auth settings, enable email magic links and add your local and deployed site URLs to the redirect URL allowlist.
+5. In Supabase Auth settings, enable email sign-in and set the Site URL to `https://ragzilla.vercel.app` (add your local and production app URLs to the redirect URL allowlist). The built-in Supabase email sender uses a sign-in link by default. For a copy-and-paste OTP instead, configure custom SMTP or a Send Email hook and set the Magic Link or OTP template to include `{{ .Token }}`; Supabase requires email OTPs to be 6–10 digits.
 6. To deploy later on Vercel, import the folder and set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and `HF_TOKEN` for Preview/Production as appropriate. The same JavaScript API handlers are available as Vercel Functions in `api/`.
 
 ## Connect the website to the Colab notebooks
