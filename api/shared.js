@@ -4,7 +4,6 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
   supabaseKey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || "",
   geminiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-4-neon",
   hfToken: process.env.HF_TOKEN || "",
   colabApiUrl: process.env.COLAB_API_URL || "",
   colabApiToken: process.env.COLAB_API_TOKEN || "",
@@ -83,15 +82,19 @@ export function cosine(a, b) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
   return dot / (Math.sqrt(aa) * Math.sqrt(bb) || 1);
 }
-export async function gemini(prompt, { json = false, maxOutputTokens = 6000 } = {}) {
-  if (colabEnabled) {
+export async function gemini(prompt, { json = false, maxOutputTokens = 6000, direct = false } = {}) {
+  if (colabEnabled && !direct) {
     const data = await colabPost("/generate", { prompt, json, max_output_tokens: maxOutputTokens });
     return String(data.text || "").trim() || "The Colab notebook returned an empty answer.";
   }
   if (!env.geminiKey) throw new Error("GEMINI_API_KEY is missing. Add your Google AI Studio key to .env.local.");
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${env.geminiModel}:generateContent?key=${env.geminiKey}`;
-  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens, ...(json ? { responseMimeType: "application/json" } : {}) } }) });
-  const data = await response.json().catch(() => ({}));
+  const requestModel = async model => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${env.geminiKey}`;
+    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens, ...(json ? { responseMimeType: "application/json" } : {}) } }) });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+  };
+  const { response, data } = await requestModel("gemini-3.5-flash-lite");
   if (!response.ok) throw new Error(data?.error?.message || `Gemini request failed (${response.status}).`);
   return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("\n").trim() || "I could not generate an answer from those sources.";
 }
