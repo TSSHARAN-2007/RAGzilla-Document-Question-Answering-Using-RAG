@@ -82,8 +82,8 @@ export function cosine(a, b) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
   return dot / (Math.sqrt(aa) * Math.sqrt(bb) || 1);
 }
-export async function gemini(prompt, { json = false, maxOutputTokens = 6000, direct = false } = {}) {
-  if (colabEnabled && !direct) {
+export async function gemini(prompt, { json = false, maxOutputTokens = 6000 } = {}) {
+  if (colabEnabled) {
     const data = await colabPost("/generate", { prompt, json, max_output_tokens: maxOutputTokens });
     return String(data.text || "").trim() || "The Colab notebook returned an empty answer.";
   }
