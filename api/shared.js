@@ -4,7 +4,7 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "",
   supabaseKey: process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || "",
   geminiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+  geminiModel: process.env.GEMINI_MODEL || "gemini-4-neon",
   hfToken: process.env.HF_TOKEN || "",
   colabApiUrl: process.env.COLAB_API_URL || "",
   colabApiToken: process.env.COLAB_API_TOKEN || "",
@@ -83,7 +83,7 @@ export function cosine(a, b) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
   return dot / (Math.sqrt(aa) * Math.sqrt(bb) || 1);
 }
-export async function gemini(prompt, { json = false, maxOutputTokens = 1400 } = {}) {
+export async function gemini(prompt, { json = false, maxOutputTokens = 6000 } = {}) {
   if (colabEnabled) {
     const data = await colabPost("/generate", { prompt, json, max_output_tokens: maxOutputTokens });
     return String(data.text || "").trim() || "The Colab notebook returned an empty answer.";

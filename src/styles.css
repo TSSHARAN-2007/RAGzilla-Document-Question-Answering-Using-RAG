@@ -123,3 +123,10 @@ h1{font-size:56px;color:#17120c}
 .wf-saved-runs button{display:flex;justify-content:space-between;gap:10px;border:1px solid #a58a67;border-radius:8px;background:#f0e4d1;padding:9px 11px;text-align:left;color:#21170d;font-size:12px;font-weight:700}
 .wf-saved-runs button span{white-space:nowrap;color:#604b2e;font-weight:400}
 @media(max-width:650px){.workflow-shortcuts{margin-bottom:7px}.workflow-shortcuts>span{display:none}.workflow-shortcuts button{padding:7px 8px;font-size:11px}.wf-backdrop{padding:8px}.wf-dialog{max-height:94vh;border-radius:13px;padding:16px}.wf-head{gap:10px}.wf-head h2{font-size:22px}.wf-head p{font-size:12px}.wf-card-heading{display:grid}.wf-risk-banner{align-items:flex-start;flex-direction:column}.wf-score-row{gap:10px;flex-wrap:wrap}.wf-progress{flex-basis:100%;order:2}}
+
+.composer-input-row{display:flex;align-items:center;gap:7px}
+.composer-input-row textarea{flex:1;min-width:0}
+.composer-icon-btn{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid #a58a67;border-radius:9px;background:#dfc9a8;color:#382716}
+.composer-icon-btn:hover,.composer-icon-btn.is-listening{background:#c6a47b;border-color:#73502d;color:#17120c}
+.composer-icon-btn.is-listening{animation:mic-pulse 1.2s ease-in-out infinite alternate}
+@keyframes mic-pulse{to{box-shadow:0 0 0 4px #704b2d30}}
