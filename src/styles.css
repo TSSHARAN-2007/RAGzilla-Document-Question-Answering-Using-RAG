@@ -130,3 +130,4 @@ h1{font-size:56px;color:#17120c}
 .composer-icon-btn:hover,.composer-icon-btn.is-listening{background:#c6a47b;border-color:#73502d;color:#17120c}
 .composer-icon-btn.is-listening{animation:mic-pulse 1.2s ease-in-out infinite alternate}
 @keyframes mic-pulse{to{box-shadow:0 0 0 4px #704b2d30}}
+.source-item{padding:0 4px 0 7px;gap:3px}.source-item:hover{background:#efede9}.source-toggle{height:42px;min-width:0;flex:1;border:0;background:transparent;border-radius:8px;display:flex;align-items:center;text-align:left;padding:5px 3px 5px 0;gap:9px}.source-delete{width:27px;height:29px;flex:0 0 27px;border:0;border-radius:7px;background:transparent;color:#a59c96;display:grid;place-items:center;opacity:.65}.source-item:hover .source-delete,.source-delete:focus-visible{opacity:1}.source-delete:hover{background:#fce7e5;color:#bd333b}.auth-modal .primary-btn:disabled{opacity:.7;cursor:wait}

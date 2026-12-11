@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, Mic, MicOff, PanelLeftClose, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, Mic, MicOff, PanelLeftClose, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Trash2, Upload, X } from "lucide-react";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { supabase, supabaseReady } from "./lib/supabase";
 import WorkflowDialog from "./WorkflowDialog";
@@ -30,6 +30,7 @@ export default function App() {
   const [uploadStatus, setUploadStatus] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -48,10 +49,20 @@ export default function App() {
   useEffect(() => () => recognitionRef.current?.stop(), []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const authCode = params.get("error_code");
+    if (!authCode) return;
+    setAuthOpen(true);
+    setAuthNotice(authCode === "otp_expired" ? "That sign-in link expired or was already used. Enter your email to request a fresh link." : params.get("error_description") || "Sign-in could not be completed. Please request a new link.");
+    window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.search}`);
+  }, []);
+
+  useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      if (next) { setAuthOpen(false); setAuthNotice(""); }
       if (!next) { setDocs([]); setHistory([]); setSelected([]); setMessages([]); setConversationId(null); }
     });
     return () => listener.subscription.unsubscribe();
@@ -223,8 +234,25 @@ export default function App() {
   async function signIn(e) {
     e.preventDefault(); setAuthNotice("");
     if (!supabase) { setAuthNotice("Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.local first."); return; }
-    const { error: signError } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
-    setAuthNotice(signError ? signError.message : "Check your email for your secure sign-in link.");
+    setAuthLoading(true);
+    try {
+      const { error: signError } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } });
+      if (signError) throw signError;
+      setAuthNotice(`Sign-in link sent to ${email.trim()}. Open it in this browser to finish signing in.`);
+    } catch (signError) { setAuthNotice(signError instanceof Error ? signError.message : "Could not send a sign-in link. Please try again."); }
+    finally { setAuthLoading(false); }
+  }
+
+  async function deleteDoc(doc) {
+    if (!window.confirm(`Remove “${doc.title}” from your sources?`)) return;
+    setError("");
+    if (signedIn && supabase && !doc.id.startsWith("guest-")) {
+      const { error: deleteError } = await supabase.from("documents").delete().eq("id", doc.id);
+      if (deleteError) { setError(`Could not remove ${doc.title}: ${deleteError.message}`); return; }
+    }
+    setDocs(prev => prev.filter(item => item.id !== doc.id));
+    setSelected(prev => prev.filter(id => id !== doc.id));
+    if (activeSource?.title === doc.title) setActiveSource(null);
   }
 
   function newChat() { setConversationId(null); setMessages([]); setError(""); }
@@ -240,7 +268,7 @@ export default function App() {
       <div className="side-label source-label">YOUR SOURCES <button className="tiny-icon" title="Add PDF" onClick={() => fileInput.current?.click()}><Plus size={15}/></button></div>
       <div className="source-list">
         {docs.length === 0 && <div className="empty-sources"><Files size={22}/><p>Your sources will show up here.</p><button onClick={() => fileInput.current?.click()}>Add a PDF</button></div>}
-        {docs.map(doc => <button key={doc.id} className={`source-item ${selected.includes(doc.id) ? "source-selected" : ""}`} onClick={() => toggleDoc(doc.id)} title="Toggle source for this chat"><span className="pdf-icon"><FileText size={15}/></span><span className="source-name">{doc.title}<small>{doc.pageCount} pages</small></span>{selected.includes(doc.id) && <Check size={14} className="source-check"/>}</button>)}
+        {docs.map(doc => <div key={doc.id} className={`source-item ${selected.includes(doc.id) ? "source-selected" : ""}`}><button className="source-toggle" onClick={() => toggleDoc(doc.id)} title="Toggle source for this chat"><span className="pdf-icon"><FileText size={15}/></span><span className="source-name">{doc.title}<small>{doc.pageCount} pages</small></span>{selected.includes(doc.id) && <Check size={14} className="source-check"/>}</button><button className="source-delete" onClick={() => void deleteDoc(doc)} title={`Remove ${doc.title}`} aria-label={`Remove ${doc.title}`}><Trash2 size={14}/></button></div>)}
       </div>
       <div className="side-label recent-label">RECENT CHATS <Search size={14}/></div>
       {signedIn && history.length > 0 ? history.map(chat => <button key={chat.id} className={`recent-chat ${conversationId === chat.id ? "recent-active" : ""}`} onClick={() => setConversationId(chat.id)}><MessageSquareText size={15}/><span>{chat.title || "Research chat"}</span></button>) : messages.length > 0 ? <button className="recent-chat" onClick={() => setConversationId(conversationId)}><MessageSquareText size={15}/><span>{messages.find(m => m.role === "user")?.content.slice(0, 30) || "Research chat"}</span></button> : <div className="no-recents">{signedIn ? "Saved conversations will appear here." : "Sign in to keep your chat history."}</div>}
@@ -252,7 +280,7 @@ export default function App() {
     {mobileNav && <button className="mobile-backdrop" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
 
     <main className="main-area">
-      <header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{messages.length ? "Research chat" : "New notebook"}</b></div><div className="top-actions"><span className={`mode-status ${signedIn ? "is-synced" : ""}`}><span/> {signedIn ? "Synced" : "Guest mode"}</span><button className="help-btn" title="Help"><CircleHelp size={17}/></button><button className="top-signin" onClick={() => signedIn ? supabase?.auth.signOut() : setAuthOpen(true)}>{signedIn ? "Sign out" : "Sign in"}</button></div></header>
+      <header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{messages.length ? "Research chat" : "New notebook"}</b></div><div className="top-actions"><span className={`mode-status ${signedIn ? "is-synced" : ""}`}><span/> {signedIn ? "Synced" : "Guest mode"}</span><button className="help-btn" title="Help"><CircleHelp size={17}/></button><button className="top-signin" onClick={() => { if (signedIn) void supabase?.auth.signOut(); else { setAuthOpen(true); setAuthNotice(""); } }}>{signedIn ? "Sign out" : "Sign in"}</button></div></header>
 
       <div className={`content-area ${dragging ? "drag-active" : ""}`}>
         {dragging && <div className="drop-overlay"><Upload size={30}/><b>Drop PDFs to add them as sources</b><span>Up to 50 documents · files stay private to your session or account</span></div>}
@@ -288,7 +316,7 @@ export default function App() {
 
     {workflow && <WorkflowDialog kind={workflow} docs={docs} selected={selected} session={session} signedIn={signedIn} supabaseClient={supabase} onClose={() => setWorkflow(null)}/>}
 
-    {authOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setAuthOpen(false); }}><div className="auth-modal"><button className="modal-close" onClick={() => setAuthOpen(false)}><X size={17}/></button><div className="modal-mark"><img className="claw-mark-image modal-claw" src="/claw-mark.png" alt=""/></div><div className="welcome-kicker">YOUR PRIVATE RESEARCH SPACE</div><h2>Keep your work<br/>in one place.</h2><p>Sign in to save sources and conversations. Guest mode stays temporary and browser-only.</p><form onSubmit={signIn}><label htmlFor="email">Email address</label><input id="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-btn" type="submit">Email me a sign-in link <ArrowRight size={16}/></button></form>{authNotice && <div className="auth-notice">{authNotice}</div>}<div className="modal-foot"><ShieldCheck size={14}/> Your documents are private to your account</div></div></div>}
+    {authOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !authLoading) setAuthOpen(false); }}><div className="auth-modal"><button className="modal-close" onClick={() => !authLoading && setAuthOpen(false)}><X size={17}/></button><div className="modal-mark"><img className="claw-mark-image modal-claw" src="/claw-mark.png" alt=""/></div><div className="welcome-kicker">YOUR PRIVATE RESEARCH SPACE</div><h2>Keep your work<br/>in one place.</h2><p>Sign in to save sources and conversations. Guest mode stays temporary and browser-only.</p><form onSubmit={signIn}><label htmlFor="email">Email address</label><input id="email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-btn" type="submit" disabled={authLoading}>{authLoading ? <LoaderCircle className="spin" size={16}/> : null}{authLoading ? "Sending link…" : "Email me a sign-in link"} {!authLoading && <ArrowRight size={16}/>}</button></form>{authNotice && <div className="auth-notice">{authNotice}</div>}<div className="modal-foot"><ShieldCheck size={14}/> Your documents are private to your account</div></div></div>}
     {!supabaseReady && <div className="setup-banner"><CircleHelp size={14}/> Add Supabase keys in <code>.env.local</code> to enable sign-in. Guest mode remains available.</div>}
   </div>;
 }
