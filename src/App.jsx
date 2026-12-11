@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, PanelLeftClose, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronDown, CircleHelp, FilePlus2, FileText, Files, Fingerprint, Layers3, Lightbulb, LoaderCircle, LogIn, LogOut, Menu, MessageSquareText, Mic, MicOff, PanelLeftClose, Plus, Search, Send, Settings2, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
 import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { supabase, supabaseReady } from "./lib/supabase";
 import WorkflowDialog from "./WorkflowDialog";
@@ -11,6 +11,12 @@ const modes = [
   { id: "compare", label: "Compare", icon: Layers3, prompt: "Compare the key ideas across my sources" },
   { id: "explain", label: "Explain simply", icon: Sparkles, prompt: "Explain a key concept in simple terms" },
 ];
+
+function cosineSimilarity(a, b) {
+  let dot = 0, aa = 0, bb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
+  return dot / (Math.sqrt(aa * bb) || 1);
+}
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -33,9 +39,13 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [copied, setCopied] = useState(false);
   const [workflow, setWorkflow] = useState(null);
+  const [listening, setListening] = useState(false);
   const fileInput = useRef(null);
+  const recognitionRef = useRef(null);
   const endRef = useRef(null);
   const signedIn = Boolean(session?.user?.id);
+
+  useEffect(() => () => recognitionRef.current?.stop(), []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -52,7 +62,7 @@ export default function App() {
     let alive = true;
     (async () => {
       const [{ data: documents }, { data: chats }] = await Promise.all([
-        supabase.from("documents").select("id,title,page_count").order("created_at", { ascending: false }).limit(25),
+        supabase.from("documents").select("id,title,page_count").order("created_at", { ascending: false }).limit(50),
         supabase.from("conversations").select("id,title,updated_at").order("updated_at", { ascending: false }).limit(8),
       ]);
       if (!alive) return;
@@ -142,6 +152,7 @@ export default function App() {
   async function addFiles(files) {
     const pdfs = Array.from(files).filter(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
     if (!pdfs.length) { setError("Choose a PDF file to add as a source."); return; }
+    if (docs.length + pdfs.length > 50) { setError(`RAGzilla supports up to 50 documents at a time. ${Math.max(0, 50 - docs.length)} more can be added.`); return; }
     setError(""); setUploading(true); setUploadStatus("Starting PDF processing…");
     try {
       for (const file of pdfs) {
@@ -160,6 +171,25 @@ export default function App() {
   function onFileChange(e) { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }
   function onDrop(e) { e.preventDefault(); setDragging(false); void addFiles(e.dataTransfer.files); }
 
+  function toggleVoiceInput() {
+    if (recognitionRef.current) { recognitionRef.current.stop(); return; }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) { setError("Voice input is not supported in this browser. Try Chrome or Edge."); return; }
+    const recognition = new SpeechRecognition();
+    recognition.lang = navigator.language || "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0]?.transcript || "").join("").trim();
+      if (transcript) setQuestion(transcript);
+    };
+    recognition.onerror = event => { if (event.error !== "aborted" && event.error !== "no-speech") setError("Voice input could not start. Check microphone access and try again."); };
+    recognition.onend = () => { recognitionRef.current = null; setListening(false); };
+    recognitionRef.current = recognition;
+    setListening(true);
+    try { recognition.start(); } catch { recognitionRef.current = null; setListening(false); setError("Voice input could not start. Try again."); }
+  }
+
   async function submit(value = question, selectedMode = mode) {
     const text = value.trim();
     if (!text || busy) return;
@@ -167,7 +197,17 @@ export default function App() {
     setError(""); setQuestion(""); setMessages(prev => [...prev, { role: "user", content: text }]); setBusy(true);
     try {
       const chosen = docs.filter(d => !selected.length || selected.includes(d.id));
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) }, body: JSON.stringify({ question: text, mode: selectedMode, documentIds: chosen.filter(d => !d.id.startsWith("guest-")).map(d => d.id), guestChunks: chosen.flatMap(d => d.chunks || []), conversationId }) });
+      const headers = { "Content-Type": "application/json", ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) };
+      const allGuestChunks = chosen.flatMap(d => d.chunks || []).filter(c => Array.isArray(c.embedding) && c.embedding.length === 384);
+      let guestChunks = [];
+      if (allGuestChunks.length) {
+        const embedResponse = await fetch("/api/embed", { method: "POST", headers, body: JSON.stringify({ text }) });
+        const embedResult = await embedResponse.json();
+        if (!embedResponse.ok) throw new Error(embedResult.error || "Could not search the guest sources.");
+        guestChunks = allGuestChunks.map(chunk => ({ chunk, score: cosineSimilarity(embedResult.embedding, chunk.embedding) }))
+          .sort((a, b) => b.score - a.score).slice(0, 18).map(result => result.chunk);
+      }
+      const response = await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ question: text, mode: selectedMode, documentIds: chosen.filter(d => !d.id.startsWith("guest-")).map(d => d.id), guestChunks, conversationId }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not get an answer.");
       if (result.conversationId) setConversationId(result.conversationId);
@@ -215,7 +255,7 @@ export default function App() {
       <header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{messages.length ? "Research chat" : "New notebook"}</b></div><div className="top-actions"><span className={`mode-status ${signedIn ? "is-synced" : ""}`}><span/> {signedIn ? "Synced" : "Guest mode"}</span><button className="help-btn" title="Help"><CircleHelp size={17}/></button><button className="top-signin" onClick={() => signedIn ? supabase?.auth.signOut() : setAuthOpen(true)}>{signedIn ? "Sign out" : "Sign in"}</button></div></header>
 
       <div className={`content-area ${dragging ? "drag-active" : ""}`}>
-        {dragging && <div className="drop-overlay"><Upload size={30}/><b>Drop your PDF to add it as a source</b><span>Files stay private to your session or account</span></div>}
+        {dragging && <div className="drop-overlay"><Upload size={30}/><b>Drop PDFs to add them as sources</b><span>Up to 50 documents · files stay private to your session or account</span></div>}
         {uploading && docs.length > 0 && <div className="upload-progress"><LoaderCircle className="spin" size={17}/><span>{uploadStatus || "Processing PDF…"}</span></div>}
         <div className="conversation-wrap">
           <div className="conversation-scroll">
@@ -237,7 +277,7 @@ export default function App() {
 
           {activeSource && <div className="source-peek"><div className="source-peek-top"><div><span className="eyebrow">SOURCE · PAGE {activeSource.page}</span><b>{activeSource.title}</b></div><button className="icon-btn" onClick={() => setActiveSource(null)}><X size={16}/></button></div><p>{activeSource.excerpt}</p></div>}
           <div className="composer-area"><div className="workflow-shortcuts"><span>DOCUMENT WORKFLOWS</span><button onClick={() => setWorkflow("checklist")}><Check size={15}/> Smart checklist</button><button onClick={() => setWorkflow("compliance")}><ShieldCheck size={15}/> Gap review</button><button onClick={() => setWorkflow("action_plan")}><ArrowRight size={15}/> Action plan</button></div><div className="mode-chips">{modes.map(m => { const Icon = m.icon; return <button key={m.id} className={mode === m.id ? "mode-chip active" : "mode-chip"} onClick={() => setMode(m.id)}><Icon size={14}/>{m.label}</button>; })}<button className="mode-chip upload-chip" onClick={() => fileInput.current?.click()}><Plus size={14}/> Add source</button></div>
-            <form className="composer" onSubmit={e => { e.preventDefault(); void submit(); }}><textarea value={question} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={modes.find(m => m.id === mode)?.prompt} rows={1}/><div className="composer-footer"><span>Answers cite your selected sources</span><button className="send-btn" type="submit" disabled={busy || !question.trim()} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17}/> : <Send size={16}/>}</button></div></form>
+            <form className="composer" onSubmit={e => { e.preventDefault(); void submit(); }}><div className="composer-input-row"><button className="composer-icon-btn" type="button" onClick={() => fileInput.current?.click()} title="Add PDF sources" aria-label="Add PDF sources"><Plus size={19}/></button><textarea value={question} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={modes.find(m => m.id === mode)?.prompt} rows={1}/><button className={`composer-icon-btn ${listening ? "is-listening" : ""}`} type="button" onClick={toggleVoiceInput} title={listening ? "Stop voice input" : "Dictate question"} aria-label={listening ? "Stop voice input" : "Dictate question"}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button></div><div className="composer-footer"><span>{listening ? "Listening…" : "Answers cite your selected sources"}</span><button className="send-btn" type="submit" disabled={busy || !question.trim()} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17}/> : <Send size={16}/>}</button></div></form>
             <div className="composer-disclaimer">RAGzilla can make mistakes. Open a citation to check the original passage.</div>
           </div>
         </div>

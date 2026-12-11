@@ -1,10 +1,11 @@
-# RAGzilla-Document-Question-Answering-Using-RAG
+# RAGzilla
 
 RAGzilla is a small Vercel-ready document-questioning app based on the three-stage notebook workflow: extract PDF text with page numbers, retrieve relevant chunks with the same `all-MiniLM-L6-v2` embedding model, then answer with Gemini and clickable citations.
 
 ## Included
 
-- Coffee-and-wood color palette, larger readable type, PDF drag-and-drop, source selection, and page-level citation previews.
+- Coffee-and-wood color palette, larger readable type, PDF drag-and-drop, source selection, page-level citation previews, and voice dictation in supported browsers.
+- Upload up to 50 PDF documents in one browser workspace. Guest-source search ranks passages in the browser before sending only the best matches for answer generation.
 - RAG answers grounded in selected PDFs, plus summarize, quiz, compare, and explain-simply modes.
 - Smart Checklist Generator creates evidence-linked questions, supports Yes/Partially/No/Not applicable/Other answers, and calculates completion and self-review scores.
 - Compliance Gap Review compares selected documents with requirements pasted by the user, reports evidence gaps and risk levels, and suggests improvements. It is an evidence-based aid, not a certification.
@@ -43,9 +44,9 @@ The Colab tunnel URL is temporary and changes when that runtime restarts. Update
 
 ## PDF and model notes
 
-The browser extracts selectable text with PDF.js and preserves page numbers. Pages without a useful text layer are rendered and OCR'd with Tesseract.js (English). The first OCR run needs an internet connection to fetch the OCR worker and language model. OCR is slower than text extraction; the app supports up to 80 scanned pages per PDF and 250 extracted chunks. The overall PDF limit is 20 MB and 250 pages. Original PDF files are not uploaded or retained. Signed-in users store extracted passages and vectors in Supabase; guest documents stay in the current browser memory session.
+The browser extracts selectable text with PDF.js and preserves page numbers. Pages without a useful text layer are rendered and OCR'd with Tesseract.js (English). The first OCR run needs an internet connection to fetch the OCR worker and language model. OCR is slower than text extraction; the app supports up to 80 scanned pages per PDF and 250 extracted chunks. The overall PDF limit is 20 MB and 250 pages per PDF, with up to 50 PDFs in a workspace. Original PDF files are not uploaded or retained. Signed-in users store extracted passages and vectors in Supabase; guest documents stay in the current browser memory session.
 
-The app uses the notebook's `all-MiniLM-L6-v2` model and its 384-dimensional vectors. Without the Colab bridge, the API calls Hugging Face Inference and Gemini directly, so configure `HF_TOKEN` and `GEMINI_API_KEY`. With the Colab bridge configured, the Colab notebook performs embeddings, FAISS retrieval, and Gemini generation; the Hugging Face and Gemini keys belong in Colab Secrets. Server API keys are never placed in browser code.
+The app uses the notebook's `all-MiniLM-L6-v2` model and its 384-dimensional vectors. Gemini 4 Neon drafts and checks grounded answers, with up to 6,000 output tokens for each pass. Gemini API usage is billed to the Google AI Studio project for the configured key. Without the Colab bridge, the API calls Hugging Face Inference and Gemini directly, so configure `HF_TOKEN` and `GEMINI_API_KEY`. With the Colab bridge configured, the Colab notebook performs embeddings, FAISS retrieval, and Gemini generation; the Hugging Face and Gemini keys belong in Colab Secrets. Server API keys are never placed in browser code.
 
 If Hugging Face returns an error, check that `.env.local` is in the same folder as `package.json`, that the variable is named `HF_TOKEN` and its value starts with `hf_`, and that the fine-grained token has **Make calls to Inference Providers** permission. Restart `npm run dev` after editing `.env.local`; the API server reads the file on startup. Error messages include the HTTP status and provider response without showing the token.
 
@@ -58,6 +59,3 @@ If Hugging Face returns an error, check that `.env.local` is in the same folder 
 5. Keep guest work temporary while signed-in users get account-scoped document and chat memory.
 
 These are implementation features for this project, not a verified feature-by-feature comparison with another product.
-
-
-
