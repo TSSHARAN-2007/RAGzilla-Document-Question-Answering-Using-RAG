@@ -40,6 +40,7 @@ export default function App() {
   const [mobileNav, setMobileNav] = useState(false);
   const [copied, setCopied] = useState(false);
   const [workflow, setWorkflow] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const fileInput = useRef(null);
   const recognitionRef = useRef(null);
@@ -85,6 +86,15 @@ export default function App() {
   }, [signedIn]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy]);
+
+  useEffect(() => {
+    function handleShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); newChat(); }
+      if (event.key === "Escape") { setHelpOpen(false); setAuthOpen(false); setWorkflow(null); setActiveSource(null); }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
 
   useEffect(() => {
     if (!signedIn || !conversationId || !supabase) return;
@@ -280,7 +290,7 @@ export default function App() {
     {mobileNav && <button className="mobile-backdrop" onClick={() => setMobileNav(false)} aria-label="Close menu"/>}
 
     <main className="main-area">
-      <header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{messages.length ? "Research chat" : "New notebook"}</b></div><div className="top-actions"><span className={`mode-status ${signedIn ? "is-synced" : ""}`}><span/> {signedIn ? "Synced" : "Guest mode"}</span><button className="help-btn" title="Help"><CircleHelp size={17}/></button><button className="top-signin" onClick={() => { if (signedIn) void supabase?.auth.signOut(); else { setAuthOpen(true); setAuthNotice(""); } }}>{signedIn ? "Sign out" : "Sign in"}</button></div></header>
+      <header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{messages.length ? "Research chat" : "New notebook"}</b></div><div className="top-actions"><span className={`mode-status ${signedIn ? "is-synced" : ""}`}><span/> {signedIn ? "Synced" : "Guest mode"}</span><button className="help-btn" title="Help" aria-label="Help" onClick={() => setHelpOpen(true)}><CircleHelp size={17}/></button><button className="top-signin" onClick={() => { if (signedIn) void supabase?.auth.signOut(); else { setAuthOpen(true); setAuthNotice(""); } }}>{signedIn ? "Sign out" : "Sign in"}</button></div></header>
 
       <div className={`content-area ${dragging ? "drag-active" : ""}`}>
         {dragging && <div className="drop-overlay"><Upload size={30}/><b>Drop PDFs to add them as sources</b><span>Up to 50 documents · files stay private to your session or account</span></div>}
@@ -304,7 +314,7 @@ export default function App() {
           </div>
 
           {activeSource && <div className="source-peek"><div className="source-peek-top"><div><span className="eyebrow">SOURCE · PAGE {activeSource.page}</span><b>{activeSource.title}</b></div><button className="icon-btn" onClick={() => setActiveSource(null)}><X size={16}/></button></div><p>{activeSource.excerpt}</p></div>}
-          <div className="composer-area"><div className="workflow-shortcuts"><span>DOCUMENT WORKFLOWS</span><button onClick={() => setWorkflow("checklist")}><Check size={15}/> Smart checklist</button><button onClick={() => setWorkflow("compliance")}><ShieldCheck size={15}/> Gap review</button><button onClick={() => setWorkflow("action_plan")}><ArrowRight size={15}/> Action plan</button></div><div className="mode-chips">{modes.map(m => { const Icon = m.icon; const runsPrompt = ["summary", "quiz", "compare", "explain"].includes(m.id); return <button key={m.id} className={mode === m.id ? "mode-chip active" : "mode-chip"} disabled={busy} onClick={() => { setMode(m.id); if (runsPrompt) void submit(m.prompt, m.id); }}><Icon size={14}/>{m.label}</button>; })}<button className="mode-chip upload-chip" onClick={() => fileInput.current?.click()}><Plus size={14}/> Add source</button></div>
+          <div className="composer-area"><div className="workflow-shortcuts"><span>DOCUMENT WORKFLOWS</span><button onClick={() => setWorkflow("checklist")}><Sparkles size={13}/><Check size={15}/> Smart checklist</button><button onClick={() => setWorkflow("compliance")}><Sparkles size={13}/><ShieldCheck size={15}/> Gap review</button><button onClick={() => setWorkflow("action_plan")}><Sparkles size={13}/><ArrowRight size={15}/> Action plan</button></div><div className="mode-chips">{modes.map(m => { const Icon = m.icon; const runsPrompt = ["summary", "quiz", "compare", "explain"].includes(m.id); return <button key={m.id} className={mode === m.id ? "mode-chip active" : "mode-chip"} disabled={busy} onClick={() => { setMode(m.id); if (runsPrompt) void submit(m.prompt, m.id); }}><Icon size={14}/>{m.label}</button>; })}<button className="mode-chip upload-chip" onClick={() => fileInput.current?.click()}><Plus size={14}/> Add source</button></div>
             <form className="composer" onSubmit={e => { e.preventDefault(); void submit(); }}><div className="composer-input-row"><button className="composer-icon-btn" type="button" onClick={() => fileInput.current?.click()} title="Add PDF sources" aria-label="Add PDF sources"><Plus size={19}/></button><textarea value={question} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } }} placeholder={modes.find(m => m.id === mode)?.prompt} rows={1}/><button className={`composer-icon-btn ${listening ? "is-listening" : ""}`} type="button" onClick={toggleVoiceInput} title={listening ? "Stop voice input" : "Dictate question"} aria-label={listening ? "Stop voice input" : "Dictate question"}>{listening ? <MicOff size={18}/> : <Mic size={18}/>}</button></div><div className="composer-footer"><span>{listening ? "Listening…" : "Answers cite your selected sources"}</span><button className="send-btn" type="submit" disabled={busy || !question.trim()} aria-label="Send question">{busy ? <LoaderCircle className="spin" size={17}/> : <Send size={16}/>}</button></div></form>
             <div className="composer-disclaimer">RAGzilla can make mistakes. Open a citation to check the original passage.</div>
           </div>
@@ -315,6 +325,8 @@ export default function App() {
     <input ref={fileInput} type="file" accept="application/pdf,.pdf" multiple hidden onChange={onFileChange}/>
 
     {workflow && <WorkflowDialog kind={workflow} docs={docs} selected={selected} session={session} signedIn={signedIn} supabaseClient={supabase} onClose={() => setWorkflow(null)}/>}
+
+    {helpOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setHelpOpen(false); }}><section className="auth-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title"><button className="modal-close" aria-label="Close help" onClick={() => setHelpOpen(false)}><X size={17}/></button><div className="modal-mark"><img className="claw-mark-image modal-claw" src="/claw-mark.png" alt=""/></div><div className="welcome-kicker">QUICK GUIDE</div><h2 id="help-title">Research with your PDFs.</h2><p>Add a source, select which documents to search, then choose a prompt or ask your own question. Answers include page citations you can open to check the original passage.</p><div className="help-steps"><div><b>1</b><span><strong>Add a PDF</strong><small>Drop a file anywhere or use Add source. Scanned pages are read with OCR.</small></span></div><div><b>2</b><span><strong>Choose a workflow</strong><small>Ask, summarize, compare, make a quiz, or build a checklist and action plan.</small></span></div><div><b>3</b><span><strong>Verify the answer</strong><small>Open any citation to see the source page and matching excerpt.</small></span></div></div><div className="modal-foot"><CircleHelp size={14}/> Press Ctrl/⌘ K to start a fresh chat · Esc to close</div></section></div>}
 
     {authOpen && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !authLoading) setAuthOpen(false); }}><div className="auth-modal"><button className="modal-close" onClick={() => !authLoading && setAuthOpen(false)}><X size={17}/></button><div className="modal-mark"><img className="claw-mark-image modal-claw" src="/claw-mark.png" alt=""/></div><div className="welcome-kicker">YOUR PRIVATE RESEARCH SPACE</div><h2>Keep your work<br/>in one place.</h2><p>Sign in to save sources and conversations. Guest mode stays temporary and browser-only.</p><form onSubmit={signIn}><label htmlFor="email">Email address</label><input id="email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com"/><button className="primary-btn" type="submit" disabled={authLoading}>{authLoading ? <LoaderCircle className="spin" size={16}/> : null}{authLoading ? "Sending link…" : "Email me a sign-in link"} {!authLoading && <ArrowRight size={16}/>}</button></form>{authNotice && <div className="auth-notice">{authNotice}</div>}<div className="modal-foot"><ShieldCheck size={14}/> Your documents are private to your account</div></div></div>}
     {!supabaseReady && <div className="setup-banner"><CircleHelp size={14}/> Add Supabase keys in <code>.env.local</code> to enable sign-in. Guest mode remains available.</div>}
